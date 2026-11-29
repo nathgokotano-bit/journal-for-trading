@@ -2035,7 +2035,6 @@
                 <option value="NQ"></option>
                 <option value="ES"></option>
                 <option value="XAUUSD"></option>
-                <option value="EURUSD"></option>
               </datalist>
             </div>
 
@@ -2053,7 +2052,6 @@
             <button type="button" class="ticker-chip" data-ticker="NQ">NQ</button>
             <button type="button" class="ticker-chip" data-ticker="ES">ES</button>
             <button type="button" class="ticker-chip" data-ticker="XAUUSD">XAUUSD</button>
-            <button type="button" class="ticker-chip" data-ticker="EURUSD">EURUSD</button>
           </div>
         </div>
 
@@ -2064,11 +2062,11 @@
             <span class="mono" style="font-size:10.5px;color:var(--text-muted);" id="selectedSetupsCount">0 selected</span>
           </div>
           <div class="pill-group" id="setupPillsContainer">
-            <button type="button" class="setup-pill" data-setup="Liquidity Sweep">Liquidity Sweep</button>
-            <button type="button" class="setup-pill" data-setup="IFVG">IFVG</button>
-            <button type="button" class="setup-pill" data-setup="HTF Bias Aligned">HTF Bias Aligned</button>
-            <button type="button" class="setup-pill" data-setup="FVG Reclaim">FVG Reclaim</button>
-            <button type="button" class="setup-pill" data-setup="MSS / CISD">MSS / CISD</button>
+            <button type="button" class="setup-pill" data-setup="Liquidity Sweep / HTF FVG">Liquidity Sweep / HTF FVG</button>
+            <button type="button" class="setup-pill" data-setup="CISD">CISD</button>
+            <button type="button" class="setup-pill" data-setup="BOS">BOS</button>
+            <button type="button" class="setup-pill" data-setup="HTF Bias Alignment">HTF Bias Alignment</button>
+            <button type="button" class="setup-pill" data-setup="Pullback">Pullback</button>
           </div>
         </div>
 
@@ -2109,16 +2107,12 @@
         <div class="form-section">
           <div class="section-label-row">
             <span class="section-label">Pre-Trade Rule Checklist</span>
-            <span class="checklist-counter" id="checklistCounter">0/4</span>
+            <span class="checklist-counter" id="checklistCounter">0/3</span>
           </div>
           <div class="checklist-box">
             <label class="check-item">
               <input type="checkbox" id="ruleLiquiditySweep" data-rule="liquiditySweep" />
               <span class="check-item-text">Waited for liquidity sweep first</span>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="ruleIfvgClose" data-rule="ifvgClose" />
-              <span class="check-item-text">Confirmed candle close through IFVG</span>
             </label>
             <label class="check-item">
               <input type="checkbox" id="ruleMaxDailyLimit" data-rule="maxDailyLimit" />
@@ -2259,11 +2253,11 @@
 
           <select id="filterSetup" class="select filter-select" aria-label="Filter by setup tag">
             <option value="">All Setups</option>
-            <option value="Liquidity Sweep">Liquidity Sweep</option>
-            <option value="IFVG">IFVG</option>
-            <option value="HTF Bias Aligned">HTF Bias Aligned</option>
-            <option value="FVG Reclaim">FVG Reclaim</option>
-            <option value="MSS / CISD">MSS / CISD</option>
+            <option value="Liquidity Sweep / HTF FVG">Liquidity Sweep / HTF FVG</option>
+            <option value="CISD">CISD</option>
+            <option value="BOS">BOS</option>
+            <option value="HTF Bias Alignment">HTF Bias Alignment</option>
+            <option value="Pullback">Pullback</option>
           </select>
 
           <select id="filterGrade" class="select filter-select" aria-label="Filter by execution grade">
@@ -2371,7 +2365,7 @@
       const STORE_NAME = 'trades';
 
       const SESSIONS = ['NY Open (9:30 AM)', 'London', 'Asia', 'PM Session'];
-      const SETUP_TAGS = ['Liquidity Sweep', 'IFVG', 'HTF Bias Aligned', 'FVG Reclaim', 'MSS / CISD'];
+      const SETUP_TAGS = ['Liquidity Sweep / HTF FVG', 'CISD', 'BOS', 'HTF Bias Alignment', 'Pullback'];
       const GRADES = [
         'A+ Followed All Rules',
         'B Minor Hesitation',
@@ -2381,7 +2375,6 @@
 
       const CHECKLIST_RULES = [
         { key: 'liquiditySweep', label: 'Waited for liquidity sweep first' },
-        { key: 'ifvgClose', label: 'Confirmed candle close through IFVG' },
         { key: 'maxDailyLimit', label: 'Risked within max daily limit' },
         { key: 'boardroomTest', label: 'Passes the "Boardroom Test" (Can I justify this trade to a $1M risk committee?)' }
       ];
@@ -2463,7 +2456,6 @@
         checklistCounter: document.getElementById('checklistCounter'),
         ruleInputs: {
           liquiditySweep: document.getElementById('ruleLiquiditySweep'),
-          ifvgClose: document.getElementById('ruleIfvgClose'),
           maxDailyLimit: document.getElementById('ruleMaxDailyLimit'),
           boardroomTest: document.getElementById('ruleBoardroomTest')
         },
@@ -2811,8 +2803,8 @@
         for (const r of CHECKLIST_RULES) {
           if (dom.ruleInputs[r.key].checked) count++;
         }
-        dom.checklistCounter.textContent = `${count}/4`;
-        dom.checklistCounter.classList.toggle('complete', count === 4);
+        dom.checklistCounter.textContent = `${count}/${CHECKLIST_RULES.length}`;
+        dom.checklistCounter.classList.toggle('complete', count === CHECKLIST_RULES.length);
       }
 
       function syncLiveRPreview() {
@@ -3263,11 +3255,11 @@
                   <span class="badge ${gradeBadgeClass}">${escapeHTML(t.grade)}</span>
                   <button
                     type="button"
-                    class="checklist-toggle-pill ${checkScore === 4 ? 'all-passed' : ''}"
+                    class="checklist-toggle-pill ${checkScore === CHECKLIST_RULES.length ? 'all-passed' : ''}"
                     data-toggle-checklist="${escapeHTML(t.id)}"
                     title="${escapeHTML(checkTitle)}"
                   >
-                    <span>Rules ${checkScore}/4</span>
+                    <span>Rules ${checkScore}/${CHECKLIST_RULES.length}</span>
                   </button>
                 </div>
 
@@ -3367,7 +3359,7 @@
                 <span class="badge ${gradeBadgeClass}" title="${escapeHTML(t.grade)}">${escapeHTML(getGradeShort(t.grade))}</span>
               </td>
               <td>
-                <span class="badge ${checkScore === 4 ? 'badge-green' : 'badge-neutral'}" title="${escapeHTML(checkTitle)}">${checkScore}/4</span>
+                <span class="badge ${checkScore === CHECKLIST_RULES.length ? 'badge-green' : 'badge-neutral'}" title="${escapeHTML(checkTitle)}">${checkScore}/${CHECKLIST_RULES.length}</span>
               </td>
               <td>${thumbsHtml}</td>
               <td>
@@ -3480,7 +3472,7 @@
             <span class="badge ${rVal !== null ? (rVal > 0 ? 'badge-green' : rVal < 0 ? 'badge-red' : 'badge-slate') : 'badge-neutral'}">${formatR(rVal)}</span>
             <span class="badge ${getResultBadgeClass(t.result)}">${escapeHTML(t.result)}</span>
             <span class="badge ${getGradeBadgeClass(t.grade)}">${escapeHTML(t.grade)}</span>
-            <span class="badge ${checkScore === 4 ? 'badge-green' : 'badge-neutral'}">Rules ${checkScore}/4</span>
+            <span class="badge ${checkScore === CHECKLIST_RULES.length ? 'badge-green' : 'badge-neutral'}">Rules ${checkScore}/${CHECKLIST_RULES.length}</span>
             <span class="mono" style="font-size:11.5px;color:var(--text-secondary);">Risk ${Number(t.riskAmount) > 0 ? formatCurrency(t.riskAmount, false) : '—'} · Plan ${escapeHTML(t.plannedRR || '—')}</span>
             <div style="display:flex;flex-wrap:wrap;gap:4px;">${setupsHtml}</div>
           </div>
@@ -3937,14 +3929,13 @@
               session: 'NY Open (9:30 AM)',
               instrument: 'US30',
               direction: 'Long',
-              setups: ['Liquidity Sweep', 'IFVG', 'HTF Bias Aligned', 'MSS / CISD'],
+              setups: ['Liquidity Sweep / HTF FVG', 'HTF Bias Alignment', 'CISD'],
               riskAmount: 250,
               plannedRR: '1:2',
               netPnl: 575,
               result: 'Win',
               checklist: {
                 liquiditySweep: true,
-                ifvgClose: true,
                 maxDailyLimit: true,
                 boardroomTest: true
               },
@@ -3961,14 +3952,13 @@
               session: 'London',
               instrument: 'NQ',
               direction: 'Short',
-              setups: ['Liquidity Sweep', 'FVG Reclaim'],
+              setups: ['Liquidity Sweep / HTF FVG', 'Pullback'],
               riskAmount: 200,
               plannedRR: '1:2',
               netPnl: -200,
               result: 'Loss',
               checklist: {
                 liquiditySweep: true,
-                ifvgClose: false,
                 maxDailyLimit: true,
                 boardroomTest: true
               },
@@ -4210,7 +4200,6 @@
             result: state.form.result,
             checklist: {
               liquiditySweep: dom.ruleInputs.liquiditySweep.checked,
-              ifvgClose: dom.ruleInputs.ifvgClose.checked,
               maxDailyLimit: dom.ruleInputs.maxDailyLimit.checked,
               boardroomTest: dom.ruleInputs.boardroomTest.checked
             },
