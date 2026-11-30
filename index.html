@@ -962,6 +962,59 @@
       color: var(--text-muted);
     }
 
+    /* Notebook month tabs */
+    .notebook { display: flex; flex-direction: column; }
+    .notebook-tabs {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      padding: 0 8px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .nb-tab {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      min-width: 82px;
+      padding: 7px 14px 8px;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-bottom: none;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      cursor: pointer;
+      position: relative;
+      top: 1px;
+    }
+    .nb-tab:hover { background-color: var(--bg-hover); color: var(--text-primary); }
+    .nb-tab.active {
+      background-color: var(--bg-surface);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      box-shadow: inset 0 2px 0 var(--accent);
+      z-index: 1;
+    }
+    .nb-tab-month { font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .nb-tab-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+    .nb-tab-meta.pos { color: var(--green); }
+    .nb-tab-meta.neg { color: var(--red); }
+    .notebook-page {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 14px;
+      padding: 11px 15px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+    }
+    .notebook-title { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+    .notebook-sub { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); }
+
     /* Compact Filter Bar */
     .filter-bar {
       background-color: var(--bg-surface);
@@ -2217,6 +2270,15 @@
 
     <!-- MAIN CONTENT WORKSPACE -->
     <main class="main-content">
+      <!-- MONTHLY NOTEBOOK TABS -->
+      <section class="notebook" aria-label="Monthly Journal Notebook">
+        <div class="notebook-tabs" id="monthTabs" role="tablist" aria-label="Journal months"></div>
+        <div class="notebook-page">
+          <span class="notebook-title" id="notebookTitle"></span>
+          <span class="notebook-sub" id="notebookSub"></span>
+        </div>
+      </section>
+
       <!-- TOP BAR: 4 DYNAMIC KPI CARDS -->
       <section class="kpi-grid" aria-label="Performance KPIs">
         <article class="kpi-card">
@@ -2385,6 +2447,7 @@
       const state = {
         trades: [],
         viewMode: 'gallery', // 'gallery' | 'table'
+        activeMonth: '', // 'YYYY-MM' or 'all'
         sidebarCollapsed: window.innerWidth < 1024,
         editingTradeId: null,
         filters: {
@@ -2481,6 +2544,9 @@
         kpiAvgR: document.getElementById('kpiAvgR'),
         kpiAvgRSub: document.getElementById('kpiAvgRSub'),
 
+        monthTabs: document.getElementById('monthTabs'),
+        notebookTitle: document.getElementById('notebookTitle'),
+        notebookSub: document.getElementById('notebookSub'),
         filterInstrument: document.getElementById('filterInstrument'),
         filterSetup: document.getElementById('filterSetup'),
         filterGrade: document.getElementById('filterGrade'),
@@ -2957,6 +3023,7 @@
       function getFilteredTrades() {
         return state.trades
           .filter((t) => {
+            if (state.activeMonth && state.activeMonth !== 'all' && getMonthKey(t.date) !== state.activeMonth) return false;
             if (state.filters.instrument && t.instrument !== state.filters.instrument) return false;
             if (state.filters.setup && (!Array.isArray(t.setups) || !t.setups.includes(state.filters.setup))) return false;
             if (state.filters.grade && t.grade !== state.filters.grade) return false;
@@ -3051,6 +3118,77 @@
       /* ======================================================================
          9. RENDERING: GALLERY VIEW, TABLE VIEW & EMPTY STATES
          ====================================================================== */
+      const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+      function getMonthKey(dateStr) {
+        return /^\d{4}-\d{2}/.test(dateStr || '') ? dateStr.slice(0, 7) : '';
+      }
+
+      function formatMonthLabel(key, long) {
+        const [y, m] = key.split('-');
+        const name = MONTH_NAMES[Number(m) - 1] || key;
+        return long ? `${name} ${y}` : `${name.slice(0, 3)} ${y}`;
+      }
+
+      function getMonthTrades() {
+        if (state.activeMonth === 'all') return state.trades;
+        return state.trades.filter((t) => getMonthKey(t.date) === state.activeMonth);
+      }
+
+      function persistActiveMonth() {
+        try { localStorage.setItem('tradeJournalMonth', state.activeMonth); } catch (_) { /* ignore */ }
+      }
+
+      function renderNotebookTabs() {
+        const currentKey = getLocalTodayISO().slice(0, 7);
+        const byMonth = {};
+        for (const t of state.trades) {
+          const k = getMonthKey(t.date);
+          if (!k) continue;
+          if (!byMonth[k]) byMonth[k] = { count: 0, pnl: 0 };
+          byMonth[k].count++;
+          byMonth[k].pnl += Number(t.netPnl) || 0;
+        }
+        if (!byMonth[currentKey]) byMonth[currentKey] = { count: 0, pnl: 0 };
+        if (state.activeMonth !== 'all' && !byMonth[state.activeMonth]) state.activeMonth = currentKey;
+
+        const keys = Object.keys(byMonth).sort().reverse();
+        const metaFor = (m) => {
+          if (m.count === 0) return '<span class="nb-tab-meta">No trades</span>';
+          const cls = m.pnl > 0 ? 'pos' : (m.pnl < 0 ? 'neg' : '');
+          return `<span class="nb-tab-meta ${cls}">${m.count} ${m.count === 1 ? 'trade' : 'trades'} · ${formatCurrency(m.pnl)}</span>`;
+        };
+
+        const allPnl = state.trades.reduce((a, t) => a + (Number(t.netPnl) || 0), 0);
+        let html = `<button type="button" class="nb-tab ${state.activeMonth === 'all' ? 'active' : ''}" data-month="all" role="tab" aria-selected="${state.activeMonth === 'all'}">
+          <span class="nb-tab-month">All Time</span>${metaFor({ count: state.trades.length, pnl: allPnl })}</button>`;
+        for (const k of keys) {
+          const active = state.activeMonth === k;
+          html += `<button type="button" class="nb-tab ${active ? 'active' : ''}" data-month="${k}" role="tab" aria-selected="${active}">
+            <span class="nb-tab-month">${formatMonthLabel(k, false)}</span>${metaFor(byMonth[k])}</button>`;
+        }
+        dom.monthTabs.innerHTML = html;
+
+        const scoped = getMonthTrades();
+        const wins = scoped.filter((t) => t.result === 'Win').length;
+        const losses = scoped.filter((t) => t.result === 'Loss').length;
+        const net = scoped.reduce((a, t) => a + (Number(t.netPnl) || 0), 0);
+        dom.notebookTitle.textContent = state.activeMonth === 'all' ? 'All Time' : formatMonthLabel(state.activeMonth, true);
+        dom.notebookSub.textContent = `${scoped.length} ${scoped.length === 1 ? 'trade' : 'trades'} · ${wins}W / ${losses}L · Net ${formatCurrency(net)}`;
+      }
+
+      function renderMonthEmptyState() {
+        dom.tradeHistoryContainer.innerHTML = `
+          <div class="empty-state">
+            <h3 class="empty-title">No trades in ${escapeHTML(formatMonthLabel(state.activeMonth, true))}</h3>
+            <p class="empty-desc">This page of your notebook is blank. Log a trade for this month, or open another month tab above.</p>
+            <div class="empty-actions">
+              <button type="button" class="btn btn-primary" id="emptyOpenFormBtn">Log Trade</button>
+            </div>
+          </div>
+        `;
+      }
+
       function hasActiveFilters() {
         return Boolean(
           state.filters.instrument ||
@@ -3061,17 +3199,19 @@
       }
 
       function renderApp() {
+        renderNotebookTabs();
         syncInstrumentFilterOptions();
         const filtered = getFilteredTrades();
         renderKPIs(filtered);
+        const scopeCount = getMonthTrades().length;
 
         const activeFilter = hasActiveFilters();
         dom.resetFiltersBtn.style.display = activeFilter ? 'inline-flex' : 'none';
 
         if (activeFilter) {
-          dom.tradeCountReadout.textContent = `${filtered.length} / ${state.trades.length} trades`;
+          dom.tradeCountReadout.textContent = `${filtered.length} / ${scopeCount} trades`;
         } else {
-          dom.tradeCountReadout.textContent = `${state.trades.length} ${state.trades.length === 1 ? 'trade' : 'trades'}`;
+          dom.tradeCountReadout.textContent = `${scopeCount} ${scopeCount === 1 ? 'trade' : 'trades'}`;
         }
 
         dom.viewGalleryBtn.classList.toggle('active', state.viewMode === 'gallery');
@@ -3079,6 +3219,11 @@
 
         if (state.trades.length === 0) {
           renderZeroTradesEmptyState();
+          return;
+        }
+
+        if (scopeCount === 0) {
+          renderMonthEmptyState();
           return;
         }
 
@@ -4221,6 +4366,12 @@
               showToast(`Logged ${tradeObj.instrument} ${tradeObj.direction} (${formatCurrency(tradeObj.netPnl, tradeObj.netPnl !== 0)}).`, 'success');
             }
 
+            const savedMonthKey = getMonthKey(tradeObj.date);
+            if (savedMonthKey && state.activeMonth !== 'all') {
+              state.activeMonth = savedMonthKey;
+              persistActiveMonth();
+            }
+
             resetForm(true);
             renderApp();
 
@@ -4232,6 +4383,15 @@
           } catch (err) {
             showToast('Failed to save trade to IndexedDB: ' + (err.message || 'Storage error'), 'error');
           }
+        });
+
+        // Notebook month tabs
+        dom.monthTabs.addEventListener('click', (e) => {
+          const tab = e.target.closest('.nb-tab');
+          if (!tab) return;
+          state.activeMonth = tab.dataset.month;
+          persistActiveMonth();
+          renderApp();
         });
 
         // Filter Bar Listeners
@@ -4403,9 +4563,15 @@
           if (savedView === 'gallery' || savedView === 'table') {
             state.viewMode = savedView;
           }
+          const savedMonth = localStorage.getItem('tradeJournalMonth');
+          if (savedMonth === 'all' || /^\d{4}-\d{2}$/.test(savedMonth || '')) {
+            state.activeMonth = savedMonth;
+          }
         } catch (_) {
           // Ignore if localStorage is unavailable
         }
+
+        if (!state.activeMonth) state.activeMonth = getLocalTodayISO().slice(0, 7);
 
         syncSidebarUI();
         resetForm(false);
